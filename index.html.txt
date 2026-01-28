@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PNG → Flashcards (Browser-Only)</title>
+  <style>
+    :root { --bg:#0b0c10; --card:#15171c; --muted:#9aa4b2; --text:#e8edf4; --accent:#4ea1ff; }
+    body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; background:var(--bg); color:var(--text); }
+    header { padding:18px 16px; border-bottom:1px solid #252a33; position:sticky; top:0; background:rgba(11,12,16,.92); backdrop-filter: blur(8px); }
+    header h1 { font-size:18px; margin:0; }
+    header p { margin:6px 0 0; color:var(--muted); font-size:13px; }
+    main { padding:16px; max-width:1100px; margin:0 auto; }
+    .grid { display:grid; gap:12px; grid-template-columns: 1fr; }
+    @media (min-width: 980px){ .grid { grid-template-columns: 1.1fr .9fr; } }
+
+    .panel { background:var(--card); border:1px solid #252a33; border-radius:14px; padding:14px; }
+    .panel h2 { margin:0 0 10px; font-size:15px; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    input[type="file"]{ width:100%; }
+    button {
+      border:1px solid #2c3340; background:#1a1f28; color:var(--text);
+      padding:10px 12px; border-radius:12px; font-weight:600; cursor:pointer;
+    }
+    button.primary{ background:linear-gradient(180deg, #2b7bff, #1f5ed6); border-color:#2b7bff; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    textarea, input[type="number"]{
+      width:100%; box-sizing:border-box;
+      background:#0f1116; border:1px solid #2c3340; color:var(--text);
+      border-radius:12px; padding:10px; font-size:14px;
+    }
+    .muted { color:var(--muted); font-size:13px; }
+    .status { white-space:pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size:12px; background:#0f1116; border:1px solid #2c3340; padding:10px; border-radius:12px; }
+    .thumbs { display:grid; gap:10px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
+    .thumb { border:1px solid #2c3340; border-radius:12px; overflow:hidden; background:#0f1116; }
+    .thumb img{ width:100%; height:110px; object-fit:cover; display:block; }
+    .thumb div{ padding:8px; font-size:12px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .cards { display:grid; gap:10px; }
+    .cardItem { border:1px solid #2c3340; border-radius:14px; padding:12px; background:#0f1116; }
+    .cardItem .meta { display:flex; justify-content:space-between; gap:10px; color:var(--muted); font-size:12px; }
+    .cardItem label{ display:block; margin-top:10px; font-size:12px; color:var(--muted); }
+    .two { display:grid; gap:10px; grid-template-columns: 1fr; }
+    @media (min-width: 760px){ .two{ grid-template-columns: 1fr 1fr; } }
+    a { color: var(--accent); }
+  </style>
+</head>
+<body>
+<header>
+  <h1>PNG → Flashcards (Browser-Only)</h1>
+  <p>Upload PNGs → OCR → flashcards + summary → export PNG (or ZIP). Works in Safari on iPhone.</p>
+</header>
+
+<main class="grid">
+  <section class="panel">
+    <h2>1) Upload PNGs</h2>
+    <input id="fileInput" type="file" accept="image/png" multiple />
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="ocrBtn" disabled>Run OCR</button>
+      <button id="clearBtn">Clear</button>
+      <span class="muted" id="counts"></span>
+    </div>
+    <p class="muted" style="margin-top:8px">
+      OCR is done in your browser via Tesseract.js. First run needs internet to load the OCR engine.
+    </p>
+    <div style="margin-top:10px" class="thumbs" id="thumbs"></div>
+    <div style="margin-top:12px" class="status" id="status">Ready.</div>
+  </section>
+
+  <section class="panel">
+    <h2>2) Text, Flashcards, Summarise, Export</h2>
+
+    <div class="two">
+      <div>
+        <label class="muted">Max cards per image</label>
+        <input id="maxCards" type="number" min="1" max="80" value="20" />
+      </div>
+      <div>
+        <label class="muted">Summary sentences</label>
+        <input id="sumSentences" type="number" min="1" max="12" value="5" />
+      </div>
+    </div>
+
+    <label class="muted" style="margin-top:10px">Extracted / editable text</label>
+    <textarea id="textArea" rows="10" placeholder="OCR text will appear here. You can edit it."></textarea>
+
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="genCardsBtn" disabled>Generate Flashcards</button>
+      <button id="summBtn" disabled>Summarise</button>
+    </div>
+
+    <label class="muted" style="margin-top:10px">Summary</label>
+    <textarea id="summaryArea" rows="4" placeholder="Summary appears here."></textarea>
+
+    <div style="margin-top:12px" class="row">
+      <button class="primary" id="exportZipBtn" disabled>Export PNGs (ZIP)</button>
+      <button id="exportFirstBtn" disabled>Export First Card PNGs</button>
+    </div>
+    <p class="muted" style="margin-top:8px">
+      Tip: If ZIP download is blocked, try “Export First Card PNGs” and save them manually.
+    </p>
+
+    <hr style="border:0; border-top:1px solid #252a33; margin:14px 0;" />
+    <h2 style="margin-top:0">Flashcards</h2>
+    <div class="cards" id="cards"></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+
+<script>
+  // ----------------------------
+  // State
+  // ----------------------------
+  let files = [];
+  let ocrTexts = []; // {name, text}
+  let cards = [];    // {front, back, source}
+
+  const el = (id) => document.getElementById(id);
+  const statusEl = el("status");
+  const thumbsEl = el("thumbs");
+  const countsEl = el("counts");
+
+  function setStatus(msg){ statusEl.textContent = msg; }
+
+  function cleanText(s){
+    return (s || "")
+      .replace(/\r/g, "\n")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim();
+  }
+
+  function splitSentences(text){
+    text = (text || "").replace(/\s+/g, " ").trim();
+    if (!text) return [];
+    return text.split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+  }
+
+  function extractTermDefinitionLines(text){
+    const lines = (text || "").split("\n").map(l => l.trim()).filter(l => l.length >= 6);
+    const pairs = [];
+    for (const line of lines){
+      const m = line.match(/^(.{2,60}?)(?:\s*[:\-–—]\s+)(.{5,300})$/);
+      if (m){
+        const term = m[1].trim();
+        const def = m[2].trim();
+        if (term && def && !term.toLowerCase().startsWith("http")) pairs.push([term, def]);
+      }
+    }
+    return pairs;
+  }
+
+  function topKeywords(text, k=10){
+    const stop = new Set(("a an the and or but if then else when while for to of in on at by from with without " +
+      "is are was were be been being this that these those it its as not no yes you your we our they their i me my mine " +
+      "can could should would may might will just than into over under").split(/\s+/));
+    const words = (text.toLowerCase().match(/[a-z][a-z'\-]{2,}/g) || []);
+    const freq = new Map();
+    for (const w of words){
+      if (stop.has(w)) continue;
+      if (w.length < 3) continue;
+      freq.set(w, (freq.get(w) || 0) + 1);
+    }
+    return [...freq.entries()].sort((a,b)=>b[1]-a[1]).slice(0,k).map(x=>x[0]);
+  }
+
+  function summariseExtractive(text, maxSentences=5){
+    text = cleanText(text);
+    const sents = splitSentences(text);
+    if (!sents.length) return "";
+    const keys = new Set(topKeywords(text, 20));
+    const scored = sents.map((s, idx) => {
+      const tokens = (s.toLowerCase().match(/[a-z][a-z'\-]{2,}/g) || []);
+      const score = tokens.reduce((acc,t)=> acc + (keys.has(t)?1:0), 0);
+      return {idx, score};
+    });
+    const top = scored.sort((a,b)=>b.score-a.score).slice(0, maxSentences)
+                     .map(x=>x.idx).sort((a,b)=>a-b);
+    return top.map(i => sents[i]).join(" ");
+  }
+
+  function generateFlashcardsForText(text, source, maxCards=20){
+    text = cleanText(text);
+    const out = [];
+
+    // 1) term-definition style
+    for (const [term, def] of extractTermDefinitionLines(text)){
+      out.push({front: term, back: def, source});
+      if (out.length >= maxCards) return out;
+    }
+
+    // 2) keyword sentence cards
+    const sents = splitSentences(text);
+    if (!sents.length) return out;
+
+    const keys = topKeywords(text, 15);
+    for (const kw of keys){
+      const containing = sents.filter(s => new RegExp("\\b" + kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i").test(s));
+      if (!containing.length) continue;
+      const best = containing.reduce((a,b)=> (a.length >= b.length ? a : b));
+      out.push({front:`What does “${kw}” relate to?`, back: best, source});
+      if (out.length >= maxCards) break;
+    }
+    return out;
+  }
+
+  function renderThumbs(){
+    thumbsEl.innerHTML = "";
+    for (const f of files){
+      const url = URL.createObjectURL(f);
+      const div = document.createElement("div");
+      div.className = "thumb";
+      div.innerHTML = `<img src="${url}" alt=""><div title="${f.name}">${f.name}</div>`;
+      thumbsEl.appendChild(div);
+    }
+  }
+
+  function renderCards(){
+    const wrap = el("cards");
+    wrap.innerHTML = "";
+    if (!cards.length){
+      wrap.innerHTML = `<div class="muted">No flashcards yet.</div>`;
+      return;
+    }
+    cards.forEach((c, i) => {
+      const item = document.createElement("div");
+      item.className = "cardItem";
+      item.innerHTML = `
+        <div class="meta"><span>Card ${i+1}</span><span>${c.source}</span></div>
+        <label>Front</label>
+        <textarea rows="2" data-k="front" data-i="${i}">${escapeHtml(c.front)}</textarea>
+        <label>Back</label>
+        <textarea rows="3" data-k="back" data-i="${i}">${escapeHtml(c.back)}</textarea>
+      `;
+      wrap.appendChild(item);
+    });
+
+    // bind edits
+    wrap.querySelectorAll("textarea").forEach(t => {
+      t.addEventListener("input", (e) => {
+        const i = Number(e.target.dataset.i);
+        const k = e.target.dataset.k;
+        cards[i][k] = e.target.value;
+      });
+    });
+  }
+
+  function escapeHtml(s){
+    return (s || "")
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&lt;")
+      .replaceAll(">","&gt;")
+      .replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+
+  function updateButtons(){
+    el("ocrBtn").disabled = files.length === 0;
+    const hasText = (el("textArea").value || "").trim().length > 0;
+    el("genCardsBtn").disabled = !hasText;
+    el("summBtn").disabled = !hasText;
+    el("exportZipBtn").disabled = cards.length === 0;
+    el("exportFirstBtn").disabled = cards.length === 0;
+    countsEl.textContent = files.length ? `${files.length} image(s)` : "";
+  }
+
+  // ----------------------------
+  // OCR
+  // ----------------------------
+  async function runOCR(){
+    if (!files.length) return;
+
+    setStatus("Starting OCR… (first run may download OCR engine files)\n");
+    ocrTexts = [];
+
+    const worker = await Tesseract.createWorker("eng", 1, {
+      logger: m => {
+        if (m.status){
+          setStatus(`OCR status: ${m.status}\nProgress: ${(m.progress*100).toFixed(0)}%`);
+        }
+      }
+    });
+
+    try{
+      for (let idx=0; idx<files.length; idx++){
+        const f = files[idx];
+        setStatus(`OCR: ${f.name}\n(${idx+1}/${files.length})`);
+        const { data } = await worker.recognize(f);
+        ocrTexts.push({name: f.name, text: cleanText(data.text || "")});
+      }
+    } finally {
+      await worker.terminate();
+    }
+
+    // Combine into text area
+    const combined = ocrTexts.map(x => `### ${x.name}\n${x.text}`).join("\n\n");
+    el("textArea").value = combined;
+    setStatus(`OCR complete.\nExtracted ${ocrTexts.length} file(s).`);
+    updateButtons();
+  }
+
+  // ----------------------------
+  // Export PNG helpers
+  // ----------------------------
+  function wrapLines(ctx, text, maxWidth){
+    const words = (text || "").split(/\s+/).filter(Boolean);
+    const lines = [];
+    let line = "";
+    for (const w of words){
+      const test = line ? line + " " + w : w;
+      if (ctx.measureText(test).width <= maxWidth){
+        line = test;
+      } else {
+        if (line) lines.push(line);
+        line = w;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  function cardToPNGBytes(text, title, w=1024, h=640){
+    const canvas = document.createElement("canvas");
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext("2d");
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+
+    // Title
+    ctx.fillStyle = "#000000";
+    ctx.font = "bold 38px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    const margin = 56;
+    let y = margin;
+    ctx.fillText(title, margin, y);
+
+    // Body
+    y += 56;
+    ctx.font = "28px system-ui, -apple-system, Segoe UI, Roboto, Arial";
+    const maxWidth = w - margin*2;
+    const lines = wrapLines(ctx, text, maxWidth);
+    const lineH = 38;
+
+    for (const ln of lines){
+      if (y > h - margin) break;
+      ctx.fillText(ln, margin, y);
+      y += lineH;
+    }
+
+    return canvas.toDataURL("image/png");
+  }
+
+  function downloadDataUrl(dataUrl, filename){
+    const a = document.createElement("a");
+    a.href = dataUrl;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function exportZip(){
+    const zip = new JSZip();
+
+    for (let i=0; i<cards.length; i++){
+      const c = cards[i];
+      const frontUrl = cardToPNGBytes(c.front, `Card ${i+1} — Front`);
+      const backUrl  = cardToPNGBytes(c.back,  `Card ${i+1} — Back`);
+
+      // Convert dataURL to bytes
+      zip.file(`card_${String(i+1).padStart(3,"0")}_front.png`, dataURLtoUint8(frontUrl));
+      zip.file(`card_${String(i+1).padStart(3,"0")}_back.png`,  dataURLtoUint8(backUrl));
+    }
+
+    setStatus("Building ZIP…");
+    const blob = await zip.generateAsync({type:"blob"});
+    setStatus("ZIP ready — downloading…");
+    const url = URL.createObjectURL(blob);
+
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "flashcards_png.zip";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+
+    setTimeout(()=> URL.revokeObjectURL(url), 10_000);
+    setStatus("Done.");
+  }
+
+  function dataURLtoUint8(dataUrl){
+    const base64 = dataUrl.split(",")[1];
+    const binStr = atob(base64);
+    const len = binStr.length;
+    const bytes = new Uint8Array(len);
+    for (let i=0; i<len; i++) bytes[i] = binStr.charCodeAt(i);
+    return bytes;
+  }
+
+  // ----------------------------
+  // Events
+  // ----------------------------
+  el("fileInput").addEventListener("change", (e) => {
+    files = Array.from(e.target.files || []);
+    renderThumbs();
+    setStatus(files.length ? "Files selected. Tap “Run OCR”." : "Ready.");
+    updateButtons();
+  });
+
+  el("ocrBtn").addEventListener("click", async () => {
+    el("ocrBtn").disabled = true;
+    try { await runOCR(); }
+    catch (err){ setStatus("OCR failed:\n" + (err?.message || err)); }
+    finally { updateButtons(); }
+  });
+
+  el("textArea").addEventListener("input", updateButtons);
+
+  el("genCardsBtn").addEventListener("click", () => {
+    const maxCards = Math.max(1, Math.min(80, Number(el("maxCards").value || 20)));
+    const text = el("textArea").value || "";
+    // If OCR sections exist, split on headings; otherwise treat as one blob
+    const parts = text.split(/^###\s+/m).map(x => x.trim()).filter(Boolean);
+    const out = [];
+    if (parts.length > 1){
+      // Each part begins with filename line
+      for (const part of parts){
+        const firstLineEnd = part.indexOf("\n");
+        const name = firstLineEnd > 0 ? part.slice(0, firstLineEnd).trim() : "text";
+        const body = firstLineEnd > 0 ? part.slice(firstLineEnd+1) : part;
+        out.push(...generateFlashcardsForText(body, name, maxCards));
+      }
+    } else {
+      out.push(...generateFlashcardsForText(text, "manual", maxCards));
+    }
+    cards = out;
+    renderCards();
+    setStatus(`Generated ${cards.length} flashcard(s).`);
+    updateButtons();
+  });
+
+  el("summBtn").addEventListener("click", () => {
+    const n = Math.max(1, Math.min(12, Number(el("sumSentences").value || 5)));
+    const text = el("textArea").value || "";
+    el("summaryArea").value = summariseExtractive(text, n);
+    setStatus("Summary created.");
+  });
+
+  el("exportZipBtn").addEventListener("click", async () => {
+    el("exportZipBtn").disabled = true;
+    try { await exportZip(); }
+    catch (err){ setStatus("Export ZIP failed:\n" + (err?.message || err)); }
+    finally { updateButtons(); }
+  });
+
+  el("exportFirstBtn").addEventListener("click", () => {
+    if (!cards.length) return;
+    const c = cards[0];
+    const frontUrl = cardToPNGBytes(c.front, `Card 1 — Front`);
+    const backUrl  = cardToPNGBytes(c.back,  `Card 1 — Back`);
+    downloadDataUrl(frontUrl, "card_001_front.png");
+    setTimeout(()=>downloadDataUrl(backUrl, "card_001_back.png"), 600);
+    setStatus("Downloaded first card front/back PNG.");
+  });
+
+  el("clearBtn").addEventListener("click", () => {
+    files = [];
+    ocrTexts = [];
+    cards = [];
+    el("fileInput").value = "";
+    el("textArea").value = "";
+    el("summaryArea").value = "";
+    thumbsEl.innerHTML = "";
+    renderCards();
+    setStatus("Cleared.");
+    updateButtons();
+  });
+
+  renderCards();
+  updateButtons();
+</script>
+</body>
+</html>
